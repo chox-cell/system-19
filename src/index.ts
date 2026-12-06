@@ -1,7 +1,8 @@
 import * as core from "@actions/core";
 import { loadSystem19Config } from "./config/load-config";
 import { getGithubPrContext } from "./github/context";
-import { getPullRequestData } from "./github/pull-request";
+import { assertCurrentHead, getPullRequestData } from "./github/pull-request";
+import { getTestStatus } from "./github/test-checks";
 import { postComment } from "./github/comment";
 import { createStatusCheck } from "./github/status-check";
 import { writeStepSummary } from "./github/summary";
@@ -13,9 +14,11 @@ import { writeAuditLog } from "./logging/audit-log";
 
 async function main(): Promise<void> {
   try {
-    const token = core.getInput("github-token", { required: true });
-    const testStatusInput = core.getInput("test-status") || "unknown";
-    const commentMode = core.getInput("comment-mode") || "pr-comment";
+    const token = process.env.SYSTEM19_TOKEN || core.getInput("github-token", { required: true });
+    const testStatusInput = process.env.SYSTEM19_TEST_STATUS || core.getInput("test-status") || "unknown";
+    const mode = process.env.SYSTEM19_MODE || core.getInput("mode");
+    if (mode && mode !== "observe" && mode !== "enforce") throw new Error("Invalid mode. Use observe or enforce.");
+    const commentMode = process.env.SYSTEM19_COMMENT_MODE || core.getInput("comment-mode") || "pr-comment";
 
     if (
       testStatusInput !== "pass" &&
@@ -29,11 +32,32 @@ async function main(): Promise<void> {
     const prContext = getGithubPrContext();
 
     const input = await getPullRequestData(token, prContext);
-    input.testResults = { status: testStatusInput };
+    const requiredChecks = (process.env.SYSTEM19_TEST_CHECKS ?? "").split(/\r?\n/)
+      .map(name => name.trim()).filter(Boolean);
+    const testStatus = requiredChecks.length
+      ? await getTestStatus(token, prContext, requiredChecks)
+      : testStatusInput;
+    input.testResults = { status: testStatus };
     input.config = config;
 
+    const enforce = mode ? mode === "enforce" : config.strictMode === true;
     const output = runReview(input);
+    const blockers = [
+      ...(input.incompleteDiff ? ["GitHub did not provide a complete patch for every changed file."] : []),
+      ...(testStatus !== "pass" ? ["Passing test results were not supplied for the reviewed head."] : [])
+    ];
+    if (enforce && blockers.length) {
+      output.decision = "BLOCK";
+      output.summary = blockers.join(" ");
+      output.requiredActions.push(...blockers);
+    } else if (input.incompleteDiff) {
+      output.summary += " GitHub did not provide a complete patch for every changed file.";
+    }
     const report = buildReport(output);
+
+    await assertCurrentHead(token, prContext);
+    await createStatusCheck(token, prContext, output.decision, output.summary, enforce);
+    await writeStepSummary(output);
 
     if (commentMode === "pr-comment") {
       await postComment(token, prContext, report);
@@ -41,8 +65,6 @@ async function main(): Promise<void> {
       console.log(report);
     }
 
-    await createStatusCheck(token, prContext, output.decision, output.summary);
-    await writeStepSummary(output);
     await syncDecisionLabel(token, prContext, output.decision, config);
 
     const artifactPath = writeAuditLog(
@@ -55,8 +77,8 @@ async function main(): Promise<void> {
 
     exposeArtifactPath(artifactPath);
 
-    if (config.strictMode && output.decision === "BLOCK") {
-      core.setFailed("System-19 strict mode blocked this PR.");
+    if (enforce && output.decision !== "APPROVE") {
+      core.setFailed(`System-19 enforcement requires APPROVE. Decision: ${output.decision}.`);
       return;
     }
 

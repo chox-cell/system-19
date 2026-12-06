@@ -1,42 +1,31 @@
 name: System-19 PR Review
-
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
-
 permissions:
   contents: read
   pull-requests: write
   checks: write
-
+concurrency:
+  group: system-19-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   review:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout trusted base commit
         uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
         with:
-          node-version: 20
-
-      - name: Install
-        run: npm install
-
-      - name: Build
-        run: npm run build
-
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
       - name: Run System-19
         id: system19
         uses: ./
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          test-status: unknown
-          comment-mode: pr-comment
-
+          mode: observe
       - name: Upload System-19 artifact
-        if: always()
+        if: always() && steps.system19.outputs.artifact-path != ''
         uses: actions/upload-artifact@v4
         with:
           name: system-19-audit

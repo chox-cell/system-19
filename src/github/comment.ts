@@ -20,6 +20,7 @@ export async function postComment(
   });
 
   const existing = comments.find((comment) =>
+    comment.user?.login === "github-actions[bot]" &&
     typeof comment.body === "string" && comment.body.includes(COMMENT_MARKER)
   );
 
