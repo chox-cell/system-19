@@ -1,32 +1,43 @@
-name: System-19 PR Review
+name: System-19 Enforcement Sandbox
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request:
+    branches: [system19/enforcement-sandbox]
 permissions:
   contents: read
-  pull-requests: write
-  checks: write
-concurrency:
-  group: system-19-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 jobs:
-  review:
+  tested-head:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout trusted base commit
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund && npm test
+  enforce:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    needs: tested-head
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+    steps:
+      - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      - name: Run System-19
-        id: system19
-        uses: ./
+      - id: system19
+        uses: chox-cell/system-19@2954f46f31837d32db4e3b854d75a3b93a0a61a8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          mode: observe
-      - name: Upload System-19 artifact
+          mode: enforce
+          test-status: pass
+      - uses: actions/upload-artifact@v4
         if: always() && steps.system19.outputs.artifact-path != ''
-        uses: actions/upload-artifact@v4
         with:
           name: system-19-audit
           path: ${{ steps.system19.outputs.artifact-path }}
