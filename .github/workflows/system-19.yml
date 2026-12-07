@@ -1,6 +1,7 @@
 name: System-19 PR Review
 on:
-  pull_request_target:
+  pull_request:
+    branches: [system19/sandbox-base]
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
@@ -11,6 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   review:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Checkout trusted base commit
