@@ -2,7 +2,7 @@ import type { ReviewOutput } from "../types/output";
 
 function buildHumanSummary(output: ReviewOutput): string {
   if (output.violations.length === 0) {
-    return "No significant issues detected. This PR is safe to proceed based on current System-19 checks.";
+    return `No significant issues detected by the configured checks. ${output.summary}`;
   }
 
   const criticalCount = output.violations.filter((v) => v.severity === "CRITICAL").length;
@@ -12,7 +12,7 @@ function buildHumanSummary(output: ReviewOutput): string {
   return [
     `System-19 detected ${output.violations.length} issue(s).`,
     `Critical: ${criticalCount}, High: ${highCount}, Medium: ${mediumCount}.`,
-    `Decision rationale: ${output.decision} was selected based on policy violations, risk level, and Blessing Score.`
+    output.summary
   ].join(" ");
 }
 
@@ -20,7 +20,7 @@ export function buildReport(output: ReviewOutput): string {
   const issues =
     output.violations.length > 0
       ? output.violations
-          .map((v) => `- [${v.rule}] ${v.message} (${v.file})`)
+          .map((v) => `- [${v.rule}] ${v.message} (${v.file}${v.line === undefined ? "" : `:${v.line}`})`)
           .join("\n")
       : "- No major issues detected";
 

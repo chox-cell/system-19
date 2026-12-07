@@ -1,28 +1,46 @@
-name: "System-19"
-description: "AI code enforcement layer for Pull Requests"
-author: "System-19"
-
+name: System-19
+description: Evaluate pull requests against deterministic repository policy.
+author: System-19
 inputs:
   github-token:
-    description: "GitHub token"
+    description: GitHub token with permission to publish review results.
     required: true
   test-status:
-    description: "Optional test status: pass | fail | unknown"
-    required: false
-    default: "unknown"
+    description: Trusted CI result for the pull request head SHA (pass, fail, or unknown).
+    default: unknown
+  test-checks:
+    description: GitHub Actions check names for the PR head, one per line. Overrides test-status.
+    default: ''
+  mode:
+    description: Publish an advisory check (observe) or require approval (enforce). Defaults to repository policy.
+    default: ''
   comment-mode:
-    description: "pr-comment | log-only"
-    required: false
-    default: "pr-comment"
-
+    description: pr-comment or log-only.
+    default: pr-comment
 outputs:
   artifact-path:
-    description: "Path to the generated System-19 audit artifact"
-
+    description: Path to the generated audit artifact.
+    value: ${{ steps.review.outputs.artifact-path }}
 runs:
-  using: "node20"
-  main: "dist/index.js"
-
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+    - shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci --ignore-scripts --no-audit --no-fund
+        npm run build
+    - id: review
+      shell: bash
+      env:
+        SYSTEM19_TOKEN: ${{ inputs.github-token }}
+        SYSTEM19_TEST_STATUS: ${{ inputs.test-status }}
+        SYSTEM19_TEST_CHECKS: ${{ inputs.test-checks }}
+        SYSTEM19_MODE: ${{ inputs.mode }}
+        SYSTEM19_COMMENT_MODE: ${{ inputs.comment-mode }}
+      run: node "$GITHUB_ACTION_PATH/dist/index.js"
 branding:
-  icon: "shield"
-  color: "red"
+  icon: shield
+  color: red

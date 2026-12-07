@@ -14,6 +14,7 @@ export interface ReviewInput {
   repo: string;
   prNumber: number;
   diff: string;
+  incompleteDiff?: boolean;
   changedFiles: string[];
   filePatches: FilePatch[];
   testResults?: TestResults;

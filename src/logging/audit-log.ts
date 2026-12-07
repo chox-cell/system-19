@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { TestResults } from "../types/input";
 import type { ReviewOutput } from "../types/output";
 
 export function writeAuditLog(
@@ -7,12 +8,20 @@ export function writeAuditLog(
   prNumber: number,
   sha: string,
   changedFiles: string[],
-  output: ReviewOutput
+  output: ReviewOutput,
+  evidence?: {
+    eventBaseSha?: string;
+    mode: "observe" | "enforce";
+    testStatus: TestResults["status"];
+    testChecks: string[];
+    incompleteDiff: boolean;
+  }
 ): string {
   const payload = {
     repo,
     prNumber,
     commitSha: sha,
+    ...(evidence ? { evidence } : {}),
     decision: output.decision,
     blessingScore: output.blessingScore,
     qualityScore: output.qualityScore,

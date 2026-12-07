@@ -1,206 +1,73 @@
 # System-19
 
-![CI](https://github.com/chox-cell/system-19/actions/workflows/release-oss.yml/badge.svg)
-![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Version](https://img.shields.io/badge/version-v0.1.0-blue)
+[![CI](https://github.com/chox-cell/system-19/actions/workflows/release-oss.yml/badge.svg)](https://github.com/chox-cell/system-19/actions/workflows/release-oss.yml)
+[![MIT license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-System-19 is an open-source enforcement layer for AI-generated software changes.
+System-19 evaluates GitHub Pull Requests against deterministic repository policy. It publishes an **APPROVE**, **REVISE**, or **BLOCK** decision with findings, suggested fixes, and a JSON audit artifact. The same engine can review artifacts from OpenClaw, LangGraph, AutoGen, and CrewAI.
 
-It runs inside GitHub Pull Requests and can also evaluate external agent-runtime artifacts, helping teams stop unsafe or low-quality changes before merge or release.
+## Try it locally
 
-## Core Idea
-
-AI can generate code.
-
-System-19 decides whether that code is safe.
-
-## What System-19 Does
-
-- Reviews Pull Requests automatically
-- Applies deterministic rule-based validation
-- Computes:
-  - Quality Score
-  - Risk Score
-  - Confidence Score
-  - Blessing Score
-- Returns a final decision:
-  - APPROVE
-  - REVISE
-  - BLOCK
-
-## Output Channels
-
-System-19 publishes results through:
-
-- Pull Request comment
-- GitHub status check
-- GitHub step summary
-- JSON audit artifact
-- PR labels
-
-## Current Capabilities
-
-- GitHub-native PR enforcement
-- Config-aware rule engine
-- Strict mode
-- Local fixture runner
-- Audit logging
-- Rule packs
-- Generic adapter base
-- Adapter SDK
-- OpenClaw-style runtime adapter
-- LangGraph runtime adapter
-- AutoGen runtime adapter
-- CrewAI runtime adapter
-
-## Rule Packs
-
-System-19 uses modular rule packs:
-
-- Core Pack → engineering safety rules
-- Security Pack → secret exposure detection
-- Performance Pack → large file heuristics
-
-Rule packs are extensible and can evolve into domain-specific enforcement packs.
-
-## Quick Start
+With Node.js 24 and npm:
 
 ```bash
-npm install
-npm run build
+npm ci
 npm test
 npm run review:fixture -- safe-refactor.json
+npm run review:fixture -- db-without-migration.json
+```
 
-Why System-19
+The examples show an approved change and a schema change that requires a migration.
 
-AI coding tools can generate useful changes quickly, but they can also introduce:
-	•	unsafe typing
-	•	missing tests
-	•	breaking changes
-	•	risky auth or billing changes
+## Install on GitHub
 
-System-19 adds a deterministic enforcement layer before merge or release.
+Create `.github/workflows/system-19.yml` in the repository to review. Replace `SYSTEM19_RELEASE_SHA` with the full commit SHA of a System-19 release that contains the composite action.
 
-Supported Runtimes
-	•	GitHub Pull Requests
-	•	OpenClaw-style artifacts
-	•	LangGraph artifacts
-	•	AutoGen artifacts
-	•	CrewAI artifacts
+```yaml
+name: System-19
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+concurrency:
+  group: system-19-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: chox-cell/system-19@SYSTEM19_RELEASE_SHA
+        id: system19
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          mode: observe
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.system19.outputs.artifact-path != ''
+        with:
+          name: system-19-audit
+          path: ${{ steps.system19.outputs.artifact-path }}
+```
 
-Configuration
+This privileged workflow checks out the **base commit**. Keep it separate from CI that builds or runs untrusted PR code. System-19 obtains PR patches through the GitHub API and uses `.system19.yml` from the checked-out base commit. See the [example policy](.system19.yml).
 
-criticalPaths:
-  - "src/auth/"
-  - "src/permissions/"
-  - "src/billing/"
-  - "src/middleware/"
-  - "src/api/"
+## Observe before enforcing
 
-dbPaths:
-  - "prisma/"
-  - "drizzle/"
-  - "migrations/"
-  - "db/"
+- **Observe** publishes `System-19 / observe` with an advisory decision. Collect feedback on findings before requiring a merge check.
+- **Enforce** publishes `System-19 / enforce`. Only **APPROVE** succeeds. Missing test evidence and incomplete patches block enforcement, including files for which GitHub returns no patch. Configure `test-checks` as a newline-delimited list of exact GitHub Actions check names, or pass `test-status` from trusted orchestration for the same head SHA. Rerun the review after CI finishes if it started before CI completed. Keep independently required CI checks in your branch ruleset.
+- An explicit workflow mode takes precedence over `strictMode` in the config. Without an explicit mode, `strictMode: true` selects enforcement.
 
-testPaths:
-  - "__tests__"
-  - ".spec.ts"
-  - ".test.ts"
+The engine blocks on a critical finding or two high findings, and requests revision for a single high finding. Otherwise it compares the Blessing Score against the configured thresholds. Credential and schema rules use patch heuristics. A passing result means the configured checks passed for the available evidence.
 
-thresholds:
-  approve: 85
-  revise: 65
+See the [pilot and release checklist](docs/pilot.md) before enabling enforcement across a team.
 
-ignoredFiles:
-  - "docs/"
+## Project links
 
-strictMode: false
-
-labels:
-  approve: "system-19:approve"
-  revise: "system-19:revise"
-  block: "system-19:block"
-
-Local Development
-
-npm install
-npm run build
-npm test
-npm run review:fixture -- safe-refactor.json
-npm run review:openclaw -- tests/fixtures/openclaw/auth-risk.json
-npm run review:langgraph -- tests/fixtures/langgraph/api-risk.json
-npm run review:autogen -- tests/fixtures/autogen/payment-risk.json
-npm run review:crewai -- tests/fixtures/crewai/authz-risk.json
-
-GitHub Usage
-
-Use System-19 as a GitHub Action on Pull Requests to publish a review comment, a status check, labels, and an audit artifact.
-
-Adapter Strategy
-
-System-19 is designed to sit above agent runtimes.
-
-That means:
-	•	OpenClaw / NemoClaw execute tasks
-	•	LangGraph orchestrates graph-based flows
-	•	AutoGen coordinates agent teams
-	•	CrewAI coordinates specialized crews
-	•	System-19 evaluates task output
-	•	System-19 decides whether changes are safe enough to proceed
-
-Adapter SDK
-
-See:
-	•	docs/sdk/adapter-sdk.md
-	•	docs/contracts/
-
-Screenshots
-
-PR Review Comment
-
-Status Check
-
-Runtime Review CLI
-
-Philosophy
-
-System-19 does not trust AI output.
-
-System-19 verifies it.
-
-Status
-
-v0 includes:
-	•	config-aware enforcement
-	•	PR status checks
-	•	audit artifacts
-	•	smarter summaries
-	•	decision labels
-	•	strict mode
-	•	local fixture review
-	•	runtime adapter integration
-	•	adapter SDK
-	•	publish-ready OSS structure
-
-Future Direction
-	•	richer rule packs
-	•	enterprise policy bundles
-	•	cross-repo governance
-	•	release gating and deployment policies
-
-Contributing
-
-See CONTRIBUTING.md.
-
-Security
-
-See SECURITY.md.
-
-Support
-
-See SUPPORT.md.
-
-License
-
-MIT
+- [Contribution guide](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Adapter SDK](docs/sdk/adapter-sdk.md)

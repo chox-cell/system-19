@@ -14,7 +14,7 @@ export const coreRulePack: RulePack = {
 
     return [
       ...checkUnsafeTypeScript(input.filePatches),
-      ...checkDbWithoutMigration(input.changedFiles, config),
+      ...checkDbWithoutMigration(input.filePatches, config),
       ...checkFailingTests(input.testResults),
       ...checkSensitiveChangeWithoutTests(input.changedFiles, config),
       ...checkIncompleteChange(input.changedFiles, config),

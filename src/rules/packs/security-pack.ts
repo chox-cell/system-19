@@ -1,26 +1,25 @@
 import type { RulePack } from "./types";
-import type { Violation } from "../../types/violations";
+import { changedLines } from "../../parser/patch-lines";
 
-function detectSecrets(files: string[]): Violation[] {
-  const risky = files.filter((f) =>
-    f.includes(".env") || f.includes("secret") || f.includes("key")
-  );
-
-  return risky.map((file) => ({
-    rule: "SEC-01",
-    severity: "CRITICAL",
-    file,
-    message: "Potential secret exposure detected.",
-    suggestedFix: "Remove secrets and use environment variables."
-  }));
-}
+const credential = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bgh[pousr]_[A-Za-z0-9]{36,255}\b|\bgithub_pat_[A-Za-z0-9_]{40,255}\b/;
+const credentialAssignment = /\b[a-z_]*(?:api[_-]?key|secret|password|token)[a-z_]*\s*["']?\s*[:=]\s*["'][^"'\s]{12,}["']/i;
 
 export const securityRulePack: RulePack = {
   name: "security",
-  description: "Security-focused rules",
+  description: "Checks added lines for potential credential exposure",
   run(input) {
-    return [
-      ...detectSecrets(input.changedFiles)
-    ];
+    return input.filePatches.flatMap(({ file, patch }) => changedLines(patch).flatMap(({ text, line, added }) => {
+      if (!added) return [];
+      const strongMatch = credential.test(text);
+      if (!strongMatch && !credentialAssignment.test(text)) return [];
+      return [{
+        rule: "SEC-01",
+        severity: strongMatch ? "CRITICAL" as const : "LOW" as const,
+        file,
+        line,
+        message: strongMatch ? "Added text matches a credential format." : "Added text resembles a hard-coded credential.",
+        suggestedFix: "Verify the value. Remove exposed credentials and rotate them."
+      }];
+    }));
   }
 };
