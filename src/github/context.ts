@@ -5,6 +5,7 @@ export interface GithubPrContext {
   repo: string;
   prNumber: number;
   sha: string;
+  baseSha?: string;
 }
 
 export function getGithubPrContext(): GithubPrContext {
@@ -22,6 +23,7 @@ export function getGithubPrContext(): GithubPrContext {
     owner,
     repo,
     prNumber,
-    sha
+    sha,
+    baseSha: context.payload.pull_request?.base?.sha
   };
 }

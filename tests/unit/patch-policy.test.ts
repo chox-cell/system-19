@@ -35,3 +35,9 @@ describe("patch evidence", () => {
     expect(review([schema, migration]).violations.some(({ rule }) => rule === "RULE-02")).toBe(false);
   });
 });
+
+it("explains the exact condition that caused a revision", () => {
+  const result = review([{ file: "src/utility.ts", patch: "+export const enabled = true;" }]);
+  expect(result.decision).toBe("REVISE");
+  expect(result.summary).toBe("One high-severity finding requires revision.");
+});

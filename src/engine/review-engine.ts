@@ -10,7 +10,7 @@ import { computeQualityScore } from "../analysis/quality";
 import { computeRiskScore } from "../analysis/risk";
 import { computeConfidenceScore } from "../analysis/confidence";
 import { computeBlessingScore } from "../analysis/scoring";
-import { decide } from "./decision-engine";
+import { explainDecision } from "./decision-engine";
 
 export function runReview(input: ReviewInput): ReviewOutput {
   const config = input.config ?? defaultConfig;
@@ -57,7 +57,7 @@ export function runReview(input: ReviewInput): ReviewOutput {
   const confidenceScore = computeConfidenceScore(input);
   const blessingScore = computeBlessingScore(qualityScore, confidenceScore, riskScore);
 
-  const decision = decide(blessingScore, violations, config);
+  const { decision, reason } = explainDecision(blessingScore, violations, config);
 
   return {
     decision,
@@ -66,7 +66,7 @@ export function runReview(input: ReviewInput): ReviewOutput {
     riskScore,
     confidenceScore,
     violations,
-    summary: `System-19 executed ${packs.length} rule packs.`,
+    summary: reason,
     requiredActions: [...new Set(violations.map((v) => v.suggestedFix))]
   };
 }

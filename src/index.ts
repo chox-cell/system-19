@@ -72,7 +72,14 @@ async function main(): Promise<void> {
       input.prNumber,
       prContext.sha,
       input.changedFiles,
-      output
+      output,
+      {
+        eventBaseSha: prContext.baseSha,
+        mode: enforce ? "enforce" : "observe",
+        testStatus,
+        testChecks: requiredChecks,
+        incompleteDiff: input.incompleteDiff === true
+      }
     );
 
     exposeArtifactPath(artifactPath);
