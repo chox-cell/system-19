@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - name: Run System-19
         id: system19
-        uses: ./
+        uses: chox-cell/system-19@4f4b6d64b71729410726b020a726c863325a573e
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           mode: observe
